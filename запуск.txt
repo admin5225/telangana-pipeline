@@ -1,0 +1,90 @@
+Запуск ЛР8
+
+Запускаем на чистой ВМ. Команды выполняем в Bash
+
+1. Распаковываем архив и заходим в проект.
+
+cd telangana-pipeline
+
+2. Проверяем первые строки датасета.
+
+head -n 3 data/Telangana_combined_weather_data.csv
+
+3. Создаём .env с UID текущего пользователя.
+
+echo "AIRFLOW_UID=$(id -u)" > .env
+
+4. Собираем образ Airflow и запускаем контейнеры.
+
+docker compose --env-file .env -f clickhouse-airflow-kafka/docker-compose-clickhouse-airflow-kafka.yaml build airflow-scheduler
+
+docker compose --env-file .env -f clickhouse-airflow-kafka/docker-compose-clickhouse-airflow-kafka.yaml up -d --no-build
+
+docker compose --env-file .env -f clickhouse-airflow-kafka/docker-compose-clickhouse-airflow-kafka.yaml ps -a
+
+Ждём, пока airflow-init завершится с кодом 0.
+
+5. Создаём топик Kafka.
+
+docker exec kafka-kraft-single /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic telangana_stream --partitions 3 --replication-factor 1
+
+docker exec kafka-kraft-single /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --describe --topic telangana_stream
+
+6. Создаём таблицы ClickHouse. Только при первом запуске.
+
+docker compose --env-file .env -f clickhouse-airflow-kafka/docker-compose-clickhouse-airflow-kafka.yaml exec -T clickhouse-single-node clickhouse-client --user admin --password lab8_demo --multiquery < sql/init.sql
+
+7. Открываем http://localhost:8080
+Логин и пароль — airflow.
+
+Если заходим с другого ПК, на нём открываем отдельный терминал.
+Вместо user@VM_IP подставляем логин и адрес ВМ.
+
+ssh -N -L 8080:127.0.0.1:8080 user@VM_IP
+
+8. В Airflow открываем Admin → Connections и добавляем два подключения.
+
+Connection Id     click_test
+Connection Type   ClickHouse
+Host              clickhouse-single-node
+Schema            default
+Login             admin
+Password          lab8_demo
+Port              8123
+
+Connection Id     kafka_default
+Connection Type   Apache Kafka
+В Config Dict вставляем
+
+{"bootstrap.servers":"kafka:9092","group.id":"airflow_kafka_watcher_group","security.protocol":"PLAINTEXT","auto.offset.reset":"earliest","enable.auto.commit":false}
+
+9. Включаем DAG по порядку.
+
+telangana_incremental_etl_dag
+telangana_kafka_watcher_dag
+
+Ждём, пока wait_for_signal перейдёт в deferred.
+
+10. Проверяем, что у всех трёх партиций смещение 0.
+
+docker exec kafka-kraft-single /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server kafka:9092 --topic telangana_stream --time -1
+
+11. Отправляем данные.
+
+time python3 generator/stream_generator.py --topic telangana_stream --batch-size 500 --delay 0 --inject --send
+
+12. После завершения ETL проверяем результат.
+
+docker compose --env-file .env -f clickhouse-airflow-kafka/docker-compose-clickhouse-airflow-kafka.yaml exec -T clickhouse-single-node clickhouse-client --user admin --password lab8_demo --multiquery <<'SQL'
+SELECT
+    (SELECT count() FROM staging.telangana_raw) AS raw_n,
+    (SELECT count() FROM storage.telangana_clean) AS clean_n,
+    (SELECT count() FROM staging.telangana_errors) AS errors_n,
+    (SELECT sum(events) FROM data_marts.telangana_report) AS mart_n;
+SQL
+
+Ожидаем 445212 строк в RAW, 391762 в CLEAN, 53450 в карантине и 391762 события в витрине.
+
+13. Останавливаем стенд.
+
+docker compose --env-file .env -f clickhouse-airflow-kafka/docker-compose-clickhouse-airflow-kafka.yaml stop

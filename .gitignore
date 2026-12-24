@@ -1,0 +1,11 @@
+**/.env
+/data/*
+!/data/Telangana_combined_weather_data.csv
+__pycache__/
+*.pyc
+/clickhouse-airflow-kafka/airflow/logs/
+/clickhouse-airflow-kafka/airflow/volumes/
+/clickhouse-airflow-kafka/kafka/fs/
+/clickhouse-airflow-kafka/clickhouse/fs/volumes/*/db/
+/clickhouse-airflow-kafka/clickhouse/fs/volumes/*/log/
+/clickhouse-airflow-kafka/clickhouse/fs/volumes/*/clickhouse/
