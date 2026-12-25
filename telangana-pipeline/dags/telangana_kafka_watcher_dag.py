@@ -22,6 +22,7 @@ with DAG(
         kafka_config_id=KAFKA_CONN_ID,
         topics=[TOPIC_NAME],
         apply_function="my_kafka_callbacks.check_kafka_message",
+        commit_offset=False,
         poll_timeout=5,
         poll_interval=10,
     )
@@ -32,8 +33,8 @@ with DAG(
         topics=[TOPIC_NAME],
         apply_function="my_kafka_callbacks.process_consumed_batch",
         commit_cadence="end_of_operator",
-        max_messages=None,
-        max_batch_size=1000,
+        max_messages=500000,
+        max_batch_size=50000,
         poll_timeout=60,
     )
 

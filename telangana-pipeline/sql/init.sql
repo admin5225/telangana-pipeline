@@ -334,7 +334,7 @@ SETTINGS
     kafka_num_consumers = 1,
     kafka_handle_error_mode = 'stream',
     kafka_flush_interval_ms = 10000,
-    kafka_max_block_size = 10000;
+    kafka_max_block_size = 100000;
 
 CREATE MATERIALIZED VIEW staging.mv_telangana_kafka TO staging.telangana_raw
 (
