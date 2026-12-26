@@ -33,7 +33,7 @@ with DAG(
         topics=[TOPIC_NAME],
         apply_function="my_kafka_callbacks.process_consumed_batch",
         commit_cadence="end_of_operator",
-        max_messages=500000,
+        max_messages=200000,
         max_batch_size=50000,
         poll_timeout=60,
     )
@@ -41,7 +41,7 @@ with DAG(
     trigger_etl_dag = TriggerDagRunOperator(
         task_id="trigger_incremental_etl_dag",
         trigger_dag_id="telangana_incremental_etl_dag",
-        wait_for_completion=True,
+        wait_for_completion=False,
         poke_interval=10,
         deferrable=True,
     )
